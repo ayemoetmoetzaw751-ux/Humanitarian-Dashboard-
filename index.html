@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Humanitarian Data Dashboard</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 20px;
+            background-color: #f5f6fa;
+            color: #333;
+        }
+        header {
+            text-align: center;
+            margin-bottom: 25px;
+        }
+        header h1 { margin-bottom: 5px; color: #2c3e50; }
+        
+        /* Filters */
+        .filters-container {
+            display: flex;
+            justify-content: space-between;
+            background: #fff;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .filter-item {
+            display: flex;
+            flex-direction: column;
+            width: 23%;
+        }
+        .filter-item label { font-size: 12px; font-weight: bold; color: #7f8c8d; margin-bottom: 5px; }
+        .filter-item select { padding: 8px; border: 1px solid #ddd; border-radius: 4px; }
+
+        /* KPI Boxes */
+        .kpi-container {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+        .kpi-box {
+            background: #fff;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            flex: 1;
+            margin: 0 10px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .kpi-box:first-child { margin-left: 0; }
+        .kpi-box:last-child { margin-right: 0; }
+        .kpi-box h3 { margin: 0; font-size: 13px; color: #7f8c8d; text-transform: uppercase; }
+        .kpi-box p { margin: 10px 0 0 0; font-size: 22px; font-weight: bold; color: #2980b9; }
+
+        /* Charts Grid */
+        .charts-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        .chart-box {
+            background: #fff;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .chart-box h3 { margin-top: 0; font-size: 16px; color: #2c3e50; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+
+        /* Table */
+        .table-container {
+            background: #fff;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .table-container h3 { margin-top: 0; font-size: 16px; color: #2c3e50; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { padding: 12px; border-bottom: 1px solid #eee; text-align: left; font-size: 13px; }
+        th { background: #f8f9fa; cursor: pointer; color: #2c3e50; }
+        th:hover { background: #e9ecef; }
+        tr:hover { background-color: #f1f2f6; }
+
+        /* Tooltip */
+        .tooltip {
+            position: absolute;
+            text-align: center;
+            padding: 8px;
+            background: rgba(0, 0, 0, 0.85);
+            color: #fff;
+            border-radius: 4px;
+            pointer-events: none;
+            font-size: 12px;
+            line-height: 1.4;
+            z-index: 10;
+        }
+
+        /* SVG Chart Styles */
+        .bar { fill: #3498db; transition: fill 0.2s; }
+        .bar:hover { fill: #2980b9; }
+        .bar-secondary { fill: #e74c3c; transition: fill 0.2s; }
+        .bar-secondary:hover { fill: #c0392b; }
+        .line { fill: none; stroke: #2ecc71; stroke-width: 3; }
+        .dot { fill: #2ecc71; stroke: #fff; stroke-width: 2; }
+        .dot:hover { fill: #27ae60; r: 6; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Humanitarian Operations Dashboard</h1>
+        <p>Real-time monitoring and analytics for regional response efforts</p>
+    </header>
+
+    <div class="filters-container">
+        
+        <div class="filter-item">
+            <label for="filter-region">Region</label>
+            <select id="filter-region"><option value="All">All Regions</option></select>
+        </div>
+        <div class="filter-item">
+            <label for="filter-country">Country</label>
+            <select id="filter-country"><option value="All">All Countries</option></select>
+        </div>
+        <div class="filter-item">
+            <label for="filter-sector">Sector</label>
+            <select id="filter-sector"><option value="All">All Sectors</option></select>
+        </div>
+        <div class="filter-item">
+            <label for="filter-org">Organization</label>
+            <select id="filter-org"><option value="All">All Organizations</option></select>
+        </div>
+    </div>
+
+    <div class="kpi-container">
+        <div class="kpi-box">
+            <h3>People Targeted</h3>
+            <p id="kpi-targeted">0</p>
+        </div>
+        <div class="kpi-box">
+            <h3>People Reached</h3>
+            <p id="kpi-reached" style="color: #2ecc71;">0</p>
+        </div>
+        <div class="kpi-box">
+            <h3>Funding Required</h3>
+            <p id="kpi-req">0</p>
+        </div>
+        <div class="kpi-box">
+            <h3>Funding Received</h3>
+            <p id="kpi-rec" style="color: #2ecc71;">0</p>
+        </div>
+        <div class="kpi-box">
+            <h3>Funding Gap</h3>
+            <p id="kpi-gap" style="color: #e74c3c;">0%</p>
+        </div>
+    </div>
+
+    <div class="charts-grid">
+        <div class="chart-box">
+            <h3>Targeted vs. Reached (By Sector)</h3>
+            <div id="chart-grouped-bar"></div>
+        </div>
+        <div class="chart-box">
+            <h3>Monthly Funding Received Trends</h3>
+            <div id="chart-time-series"></div>
+        </div>
+        <div class="chart-box">
+            <h3>Top 10 Locations with Highest Funding Gap (%)</h3>
+            <div id="chart-ranking"></div>
+        </div>
+        <div class="chart-box">
+            <h3>Funding Distribution by Sector</h3>
+            <div id="chart-pie"></div>
+        </div>
+        <div class="chart-box">
+            <h3>Access Constraints Encountered</h3>
+            <div id="chart-access"></div>
+        </div>
+    </div>
+
+    <div class="table-container">
+        <h3>Subset of Operational Records</h3>
+        <table id="data-table">
+            <thead>
+                <tr>
+                    <th onclick="sortTable('date')">Date ↕</th>
+                    <th onclick="sortTable('country')">Country ↕</th>
+                    <th onclick="sortTable('state_region')">Region ↕</th>
+                    <th onclick="sortTable('sector')">Sector ↕</th>
+                    <th onclick="sortTable('funding_gap_pct')">Funding Gap % ↕</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <div class="tooltip" id="tooltip" style="opacity: 0;"></div>
+
+    <script>
+        // EMBEDDED DATASET 
+        // We put the dataset directly here as an array of objects so D3 doesn't need to read an external file.
+        const dataset = [
+            {date: "2025-06-15", country: "Myanmar", state_region: "Sagaing", township: "Kale", site: "Kale Site 1", population_group: "Returnees", sector: "Protection", subsector: "Child Protection", partner: "Community Network", delivery_channel: "Camp Distribution", urgency: "Low", severity: 2, people_in_need: 916, people_reached: 764, funding_required_usd: 21817.92, funding_received_usd: 10558.64, incidents_reported: 1, access_constraint: "Security Incident", latitude: 23.0749, longitude: 94.1271},
+            {date: "2025-02-01", country: "Thailand", state_region: "Tak", township: "Mae Sot", site: "Mae Sot Site 3", population_group: "Host Community", sector: "Food Security", subsector: "Nutrition Support", partner: "UN Agency A", delivery_channel: "School-Based", urgency: "Medium", severity: 2, people_in_need: 2613, people_reached: 1635, funding_required_usd: 123055.19, funding_received_usd: 79721.14, incidents_reported: 3, access_constraint: "Road Closure", latitude: 16.6079, longitude: 98.6527},
+            {date: "2026-02-02", country: "Thailand", state_region: "Kanchanaburi", township: "Sai Yok", site: "Sai Yok Site 2", population_group: "Refugees", sector: "Education", subsector: "Temporary Learning", partner: "UN Agency A", delivery_channel: "School-Based", urgency: "Medium", severity: 3, people_in_need: 804, people_reached: 494, funding_required_usd: 20705.59, funding_received_usd: 11496.44, incidents_reported: 1, access_constraint: "Administrative Delay", latitude: 14.5408, longitude: 98.8219},
+            {date: "2025-08-04", country: "Myanmar", state_region: "Rakhine", township: "Buthidaung", site: "Buthidaung Site 3", population_group: "Returnees", sector: "Education", subsector: "School Supplies", partner: "Community Network", delivery_channel: "Cash Transfer", urgency: "High", severity: 3, people_in_need: 440, people_reached: 183, funding_required_usd: 22426.86, funding_received_usd: 16557.24, incidents_reported: 4, access_constraint: "Administrative Delay", latitude: 20.8842, longitude: 92.6234},
+            {date: "2026-02-25", country: "Thailand", state_region: "Chiang Mai", township: "Chiang Dao", site: "Chiang Dao Site 1", population_group: "Host Community", sector: "WASH", subsector: "Clean Water", partner: "Community Network", delivery_channel: "Mobile Team", urgency: "Medium", severity: 3, people_in_need: 524, people_reached: 320, funding_required_usd: 13529.27, funding_received_usd: 7995.62, incidents_reported: 3, access_constraint: null, latitude: 19.3393, longitude: 99.0072},
+            {date: "2025-10-10", country: "Myanmar", state_region: "Shan", township: "Taunggyi", site: "Taunggyi Site 1", population_group: "Refugees", sector: "Health", subsector: "Primary Healthcare", partner: "INGO Bridge", delivery_channel: "Mobile Team", urgency: "High", severity: 4, people_in_need: 1047, people_reached: 580, funding_required_usd: 39542.18, funding_received_usd: 28415.65, incidents_reported: 4, access_constraint: "Security Incident", latitude: 20.7888, longitude: 97.0337},
+            {date: "2025-01-20", country: "Thailand", state_region: "Tak", township: "Phop Phra", site: "Phop Phra Site 2", population_group: "IDPs", sector: "Shelter", subsector: "Emergency Shelter", partner: "Border Aid Alliance", delivery_channel: "Camp Distribution", urgency: "High", severity: 4, people_in_need: 1450, people_reached: 720, funding_required_usd: 55000.00, funding_received_usd: 31000.00, incidents_reported: 2, access_constraint: "Road Closure", latitude: 16.3888, longitude: 98.6888},
+            {date: "2025-05-12", country: "Myanmar", state_region: "Kachin", township: "Bhamo", site: "Bhamo Site 2", population_group: "Returnees", sector: "WASH", subsector: "Sanitation Repair", partner: "Medical Relief Hub", delivery_channel: "Door-to-Door", urgency: "Low", severity: 2, people_in_need: 890, people_reached: 640, funding_required_usd: 28000.00, funding_received_usd: 19500.00, incidents_reported: 1, access_constraint: null, latitude: 24.2667, longitude: 97.2333},
+            {date: "2025-11-05", country: "Thailand", state_region: "Mae Hong Son", township: "Khun Yuam", site: "Khun Yuam Site 3", population_group: "Refugees", sector: "Protection", subsector: "Gender-Based Violence", partner: "Local CSO One", delivery_channel: "Cash Transfer", urgency: "Medium", severity: 3, people_in_need: 620, people_reached: 410, funding_required_usd: 18500.00, funding_received_usd: 12000.00, incidents_reported: 0, access_constraint: "Weather", latitude: 18.8333, longitude: 97.9167},
+            {date: "2025-03-30", country: "Myanmar", state_region: "Sagaing", township: "Shwebo", site: "Shwebo Site 1", population_group: "Host Community", sector: "Food Security", subsector: "Crop Seeds", partner: "UN Agency A", delivery_channel: "School-Based", urgency: "Low", severity: 1, people_in_need: 1200, people_reached: 980, funding_required_usd: 42000.00, funding_received_usd: 35000.00, incidents_reported: 1, access_constraint: null, latitude: 22.5667, longitude: 95.7000},
+            {date: "2025-12-18", country: "Thailand", state_region: "Kanchanaburi", township: "Sangkhla Buri", site: "Sangkhla Buri Site 4", population_group: "IDPs", sector: "Health", subsector: "Maternal Health", partner: "INGO Bridge", delivery_channel: "Mobile Team", urgency: "High", severity: 5, people_in_need: 1850, people_reached: 920, funding_required_usd: 75000.00, funding_received_usd: 41000.00, incidents_reported: 5, access_constraint: "Security Incident", latitude: 15.1500, longitude: 98.4500},
+            {date: "2026-01-15", country: "Myanmar", state_region: "Rakhine", township: "Maungdaw", site: "Maungdaw Site 4", population_group: "Refugees", sector: "Shelter", subsector: "Core Relief Items", partner: "Community Network", delivery_channel: "Door-to-Door", urgency: "High", severity: 5, people_in_need: 2200, people_reached: 1100, funding_required_usd: 98000.00, funding_received_usd: 48000.00, incidents_reported: 8, access_constraint: "Security Incident", latitude: 20.8333, longitude: 92.3667},
+            {date: "2025-07-22", country: "Thailand", state_region: "Chiang Mai", township: "Mae Ai", site: "Mae Ai Site 1", population_group: "Host Community", sector: "Education", subsector: "School Supplies", partner: "Border Aid Alliance", delivery_channel: "School-Based", urgency: "Medium", severity: 2, people_in_need: 750, people_reached: 530, funding_required_usd: 15000.00, funding_received_usd: 11000.00, incidents_reported: 7, access_constraint: "Administrative Delay", latitude: 20.0333, longitude: 99.2833},
+            {date: "2025-04-10", country: "Myanmar", state_region: "Kachin", township: "Putao", site: "Putao Site 5", population_group: "Returnees", sector: "WASH", subsector: "Clean Water", partner: "Medical Relief Hub", delivery_channel: "Mobile Team", urgency: "Medium", severity: 3, people_in_need: 950, people_reached: 580, funding_required_usd: 50254.37, funding_received_usd: 18261.12, incidents_reported: 2, access_constraint: "Weather", latitude: 27.3333, longitude: 97.4000},
+            {date: "2025-09-05", country: "Thailand", state_region: "Mae Hong Son", township: "Pai", site: "Pai Site 2", population_group: "IDPs", sector: "Health", subsector: "Primary Healthcare", partner: "Local CSO One", delivery_channel: "Camp Distribution", urgency: "Low", severity: 1, people_in_need: 500, people_reached: 420, funding_required_usd: 12000.00, funding_received_usd: 10500.00, incidents_reported: 0, access_constraint: null, latitude: 19.3500, longitude: 98.4333}
+        ];
+
+        // Global variables
+        let originalData = [];
+        let filteredData = [];
+        let sortAscending = true;
+        const tooltip = d3.select("#tooltip");
+
+        // Process dataset
+        dataset.forEach(d => {
+            d.people_in_need = +d.people_in_need;
+            d.people_reached = +d.people_reached;
+            d.funding_required_usd = +d.funding_required_usd;
+            d.funding_received_usd = +d.funding_received_usd;
+            d.date = new Date(d.date);
+            d.funding_gap_pct = ((d.funding_required_usd - d.funding_received_usd) / d.funding_required_usd) * 100;
+        });
+
+        originalData = dataset;
+        filteredData = dataset;
+
+        // Fill Dropdowns
+        populateDropdown("#filter-region", [...new Set(dataset.map(d => d.state_region))]);
+        populateDropdown("#filter-country", [...new Set(dataset.map(d => d.country))]);
+        populateDropdown("#filter-sector", [...new Set(dataset.map(d => d.sector))]);
+        populateDropdown("#filter-org", [...new Set(dataset.map(d => d.partner))]);
+
+        // Add Event Listeners for Filters
+        d3.selectAll("select").on("change", applyFilters);
+
+        // Initial Dashboard Render
+        updateDashboard();
+
+        function renderAccessConstraints() {
+            const container = d3.select("#chart-access");
+            container.selectAll("*").remove();
+
+            const margin = {top: 10, right: 30, bottom: 40, left: 120};
+            const width = container.node().getBoundingClientRect().width - margin.left - margin.right;
+            const height = 300 - margin.top - margin.bottom;
+
+            const svg = container.append("svg")
+                .attr("width", width + margin.left + margin.right)
+                .attr("height", height + margin.top + margin.bottom)
+                .append("g")
+                .attr("transform", `translate(${margin.left},${margin.top})`);
+
+            // Filter out empty or 'None' constraints and count them
+            const constraintData = d3.rollups(
+                filteredData.filter(d => d.access_constraint && d.access_constraint !== "None"),
+                v => v.length,
+                d => d.access_constraint
+            ).map(([constraint, count]) => ({constraint, count}))
+             .sort((a, b) => b.count - a.count);
+
+            const y = d3.scaleBand().domain(constraintData.map(d => d.constraint)).range([0, height]).padding(0.2);
+            const x = d3.scaleLinear().domain([0, d3.max(constraintData, d => d.count) || 5]).range([0, width]);
+
+            svg.append("g").call(d3.axisLeft(y));
+            svg.append("g").attr("transform", `translate(0,${height})`).call(d3.axisBottom(x).ticks(5));
+
+            svg.selectAll(".bar-constraint")
+                .data(constraintData)
+                .enter().append("rect")
+                .attr("class", "bar-constraint")
+                .attr("y", d => y(d.constraint))
+                .attr("x", 0)
+                .attr("height", y.bandwidth())
+                .attr("width", d => x(d.count))
+                .attr("fill", "#f39c12") // Amber/orange color for challenges
+                .on("mouseover", function(event, d) {
+                    tooltip.style("opacity", 1)
+                        .html(`${d.constraint}: ${d.count} instances`)
+                        .style("left", (event.pageX + 10) + "px")
+                        .style("top", (event.pageY - 15) + "px");
+                })
+                .on("mouseout", () => tooltip.style("opacity", 0));
+        }
+
+        function populateDropdown(selector, values) {
+            const dropdown = d3.select(selector);
+            values.sort().forEach(val => {
+                dropdown.append("option").attr("value", val).text(val);
+            });
+        }
+
+        function applyFilters() {
+            const region = d3.select("#filter-region").property("value");
+            const country = d3.select("#filter-country").property("value");
+            const sector = d3.select("#filter-sector").property("value");
+            const org = d3.select("#filter-org").property("value");
+
+            filteredData = originalData.filter(d => {
+                return (region === "All" || d.state_region === region) &&
+                       (country === "All" || d.country === country) &&
+                       (sector === "All" || d.sector === sector) &&
+                       (org === "All" || d.partner === org);
+            });
+
+            updateDashboard();
+        }
+
+        function updateDashboard() {
+            renderKPIs();
+            renderGroupedBar();
+            renderTimeSeries();
+            renderRanking();
+            renderPie();
+            renderTable();
+            renderAccessConstraints();
+        }
+
+        function renderKPIs() {
+            const sumTargeted = d3.sum(filteredData, d => d.people_in_need);
+            const sumReached = d3.sum(filteredData, d => d.people_reached);
+            const sumReq = d3.sum(filteredData, d => d.funding_required_usd);
+            const sumRec = d3.sum(filteredData, d => d.funding_received_usd);
+            const gapPct = sumReq > 0 ? ((sumReq - sumRec) / sumReq) * 100 : 0;
+
+            const formatNum = d3.format(",.0f");
+            const formatCurrency = d3.format("$,.0f");
+
+            d3.select("#kpi-targeted").text(formatNum(sumTargeted));
+            d3.select("#kpi-reached").text(formatNum(sumReached));
+            d3.select("#kpi-req").text(formatCurrency(sumReq));
+            d3.select("#kpi-rec").text(formatCurrency(sumRec));
+            d3.select("#kpi-gap").text(gapPct.toFixed(1) + "%");
+        }
+
+        function renderGroupedBar() {
+            const container = d3.select("#chart-grouped-bar");
+            container.selectAll("*").remove();
+
+            const margin = {top: 20, right: 20, bottom: 50, left: 60};
+            const width = container.node().getBoundingClientRect().width - margin.left - margin.right;
+            const height = 300 - margin.top - margin.bottom;
+
+            const svg = container.append("svg")
+                .attr("width", width + margin.left + margin.right)
+                .attr("height", height + margin.top + margin.bottom)
+                .append("g")
+                .attr("transform", `translate(${margin.left},${margin.top})`);
+
+            const sectors = [...new Set(filteredData.map(d => d.sector))];
+            const data = sectors.map(sec => {
+                const sub = filteredData.filter(d => d.sector === sec);
+                return {
+                    sector: sec,
+                    Targeted: d3.sum(sub, d => d.people_in_need),
+                    Reached: d3.sum(sub, d => d.people_reached)
+                };
+            });
+
+            const x0 = d3.scaleBand().domain(sectors).range([0, width]).padding(0.2);
+            const x1 = d3.scaleBand().domain(["Targeted", "Reached"]).range([0, x0.bandwidth()]).padding(0.05);
+            const y = d3.scaleLinear().domain([0, d3.max(data, d => Math.max(d.Targeted, d.Reached))]).range([height, 0]);
+
+            svg.append("g").attr("transform", `translate(0,${height})`).call(d3.axisBottom(x0));
+            svg.append("g").call(d3.axisLeft(y).ticks(5));
+
+            const sectorG = svg.selectAll(".sector-group")
+                .data(data)
+                .enter().append("g")
+                .attr("transform", d => `translate(${x0(d.sector)},0)`);
+
+            sectorG.selectAll("rect")
+                .data(d => ["Targeted", "Reached"].map(key => ({key: key, value: d[key]})))
+                .enter().append("rect")
+                .attr("x", d => x1(d.key))
+                .attr("y", d => y(d.value))
+                .attr("width", x1.bandwidth())
+                .attr("height", d => height - y(d.value))
+                .attr("fill", d => d.key === "Targeted" ? "#3498db" : "#2ecc71")
+                .on("mouseover", function(event, d) {
+                    d3.select(this).style("opacity", "0.8");
+                    tooltip.style("opacity", 1)
+                        .html(`${d.key}: ${d3.format(",.0f")(d.value)}`)
+                        .style("left", (event.pageX + 10) + "px")
+                        .style("top", (event.pageY - 15) + "px");
+                })
+                .on("mouseout", function() {
+                    d3.select(this).style("opacity", "1");
+                    tooltip.style("opacity", 0);
+                });
+        }
+
+        function renderTimeSeries() {
+            const container = d3.select("#chart-time-series");
+            container.selectAll("*").remove();
+
+            const margin = {top: 20, right: 30, bottom: 40, left: 60};
+            const width = container.node().getBoundingClientRect().width - margin.left - margin.right;
+            const height = 300 - margin.top - margin.bottom;
+
+            const svg = container.append("svg")
+                .attr("width", width + margin.left + margin.right)
+                .attr("height", height + margin.top + margin.bottom)
+                .append("g")
+                .attr("transform", `translate(${margin.left},${margin.top})`);
+
+            const monthlyData = d3.rollups(filteredData, 
+                v => d3.sum(v, d => d.funding_received_usd),
+                d => d3.timeMonth(d.date)
+            ).map(([month, sum]) => ({month, sum}))
+             .sort((a, b) => a.month - b.month);
+
+            const x = d3.scaleTime().domain(d3.extent(monthlyData, d => d.month)).range([0, width]);
+            const y = d3.scaleLinear().domain([0, d3.max(monthlyData, d => d.sum)]).range([height, 0]);
+
+            svg.append("g").attr("transform", `translate(0,${height})`).call(d3.axisBottom(x).ticks(5));
+            svg.append("g").call(d3.axisLeft(y).ticks(5).tickFormat(d3.format("$,.0s")));
+
+            const line = d3.line().x(d => x(d.month)).y(d => y(d.sum));
+
+            svg.append("path").datum(monthlyData).attr("class", "line").attr("d", line);
+
+            svg.selectAll(".dot")
+                .data(monthlyData)
+                .enter().append("circle")
+                .attr("class", "dot")
+                .attr("cx", d => x(d.month))
+                .attr("cy", d => y(d.sum))
+                .attr("r", 4)
+                .on("mouseover", function(event, d) {
+                    tooltip.style("opacity", 1)
+                        .html(`${d3.timeFormat("%b %Y")(d.month)}<br>${d3.format("$,.0f")(d.sum)}`)
+                        .style("left", (event.pageX + 10) + "px")
+                        .style("top", (event.pageY - 15) + "px");
+                })
+                .on("mouseout", () => tooltip.style("opacity", 0));
+        }
+
+        function renderRanking() {
+            const container = d3.select("#chart-ranking");
+            container.selectAll("*").remove();
+
+            const margin = {top: 10, right: 30, bottom: 40, left: 100};
+            const width = container.node().getBoundingClientRect().width - margin.left - margin.right;
+            const height = 300 - margin.top - margin.bottom;
+
+            const svg = container.append("svg")
+                .attr("width", width + margin.left + margin.right)
+                .attr("height", height + margin.top + margin.bottom)
+                .append("g")
+                .attr("transform", `translate(${margin.left},${margin.top})`);
+
+            const locData = d3.rollups(filteredData,
+                v => d3.mean(v, d => d.funding_gap_pct),
+                d => d.township
+            ).map(([township, gap]) => ({township, gap}))
+             .sort((a, b) => b.gap - a.gap)
+             .slice(0, 10);
+
+            const y = d3.scaleBand().domain(locData.map(d => d.township)).range([0, height]).padding(0.2);
+            const x = d3.scaleLinear().domain([0, d3.max(locData, d => d.gap)]).range([0, width]);
+
+            svg.append("g").call(d3.axisLeft(y));
+            svg.append("g").attr("transform", `translate(0,${height})`).call(d3.axisBottom(x).ticks(5).tickFormat(d => d + "%"));
+
+            svg.selectAll(".bar")
+                .data(locData)
+                .enter().append("rect")
+                .attr("class", "bar")
+                .attr("y", d => y(d.township))
+                .attr("x", 0)
+                .attr("height", y.bandwidth())
+                .attr("width", d => x(d.gap))
+                .attr("fill", "#e74c3c")
+                .on("mouseover", function(event, d) {
+                    tooltip.style("opacity", 1)
+                        .html(`${d.township}: ${d.gap.toFixed(1)}% Gap`)
+                        .style("left", (event.pageX + 10) + "px")
+                        .style("top", (event.pageY - 15) + "px");
+                })
+                .on("mouseout", () => tooltip.style("opacity", 0));
+        }
+
+        function renderPie() {
+            const container = d3.select("#chart-pie");
+            container.selectAll("*").remove();
+
+            const width = container.node().getBoundingClientRect().width;
+            const height = 300;
+            const radius = Math.min(width, height) / 2 - 40;
+
+            const svg = container.append("svg")
+                .attr("width", width)
+                .attr("height", height)
+                .append("g")
+                .attr("transform", `translate(${width / 2},${height / 2})`);
+
+            const secData = d3.rollups(filteredData, 
+                v => d3.sum(v, d => d.funding_received_usd),
+                d => d.sector
+            ).map(([sector, sum]) => ({sector, sum}));
+
+            const color = d3.scaleOrdinal().domain(secData.map(d => d.sector)).range(d3.schemeCategory10);
+
+            const pie = d3.pie().value(d => d.sum);
+            const arc = d3.arc().innerRadius(40).outerRadius(radius);
+
+            svg.selectAll("path")
+                .data(pie(secData))
+                .enter().append("path")
+                .attr("d", arc)
+                .attr("fill", d => color(d.data.sector))
+                .attr("stroke", "#fff")
+                .style("stroke-width", "2px")
+                .on("mouseover", function(event, d) {
+                    d3.select(this).style("opacity", "0.8");
+                    tooltip.style("opacity", 1)
+                        .html(`${d.data.sector}:<br>${d3.format("$,.0f")(d.data.sum)}`)
+                        .style("left", (event.pageX + 10) + "px")
+                        .style("top", (event.pageY - 15) + "px");
+                })
+                .on("mouseout", function() {
+                    d3.select(this).style("opacity", "1");
+                    tooltip.style("opacity", 0);
+                });
+        }
+
+        function renderTable() {
+            const tbody = d3.select("#data-table tbody");
+            tbody.selectAll("*").remove();
+
+            const displayData = filteredData.slice(0, 15);
+
+            displayData.forEach(d => {
+                const row = tbody.append("tr");
+                row.append("td").text(d3.timeFormat("%Y-%m-%d")(d.date));
+                row.append("td").text(d.country);
+                row.append("td").text(d.state_region);
+                row.append("td").text(d.sector);
+                row.append("td").text(d.funding_gap_pct.toFixed(1) + "%");
+            });
+        }
+
+        function sortTable(columnName) {
+            filteredData.sort((a, b) => {
+                let valA = a[columnName];
+                let valB = b[columnName];
+                
+                if (typeof valA === 'string') {
+                    return sortAscending ? valA.localeCompare(valB) : valB.localeCompare(valA);
+                } else if (valA instanceof Date) {
+                    return sortAscending ? valA - valB : valB - valA;
+                } else {
+                    return sortAscending ? valA - valB : valB - valA;
+                }
+            });
+            sortAscending = !sortAscending;
+            renderTable();
+        }
+    </script>
+</body>
